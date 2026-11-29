@@ -49,7 +49,7 @@ PAYMENT_DB = Path(__file__).with_name("subscriptions.sqlite3")
 STARS = "XTR"
 CRYPTO_PAY_API = "https://pay.crypt.bot/api"
 CRYPTO_PAY_TOKEN = os.getenv("CRYPTO_PAY_TOKEN", "").strip()
-CRYPTO_ASSET = os.getenv("CRYPTO_ASSET", "GRAM").strip().upper() or "GRAM"
+CRYPTO_ASSET = os.getenv("CRYPTO_ASSET", "TON").strip().upper() or "TON"
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DEFAULT_GRAM_PRICES = {"1 час": 0.5, "3 часа": 0.9, "6 часов": 1.4, "1 день": 1.7, "1 месяц": 6.5}
 
@@ -165,6 +165,11 @@ def init_payments():
                 connected_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS user_aliases (
+                username TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
         """)
         columns = {row[1] for row in db.execute("PRAGMA table_info(orders)")}
         for name, definition in {
@@ -199,6 +204,18 @@ def get_mrkt_token(user_id):
             (user_id,),
         ).fetchone()
     return row[0] if row else None
+
+
+def remember_user(user):
+    username = (getattr(user, "username", None) or "").strip().lower().lstrip("@")
+    if not username:
+        return
+    with closing(sqlite3.connect(PAYMENT_DB)) as db, db:
+        db.execute(
+            "INSERT INTO user_aliases(username,user_id,updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(username) DO UPDATE SET user_id=excluded.user_id, updated_at=excluded.updated_at",
+            (username, user.id, int(time.time())),
+        )
 
 
 def subscription_expiry(db, user_id):
@@ -287,15 +304,16 @@ async def show_market_listings(message: Message):
 
 @dp.message(Command("subscribe"), F.chat.type == "private")
 async def subscribe(message: Message):
-    if not any(SUBSCRIPTIONS.values()) and not any(GRAM_SUBSCRIPTIONS.values()):
+    gram_available = bool(CRYPTO_PAY_TOKEN and any(GRAM_SUBSCRIPTIONS.values()))
+    if not any(SUBSCRIPTIONS.values()) and not gram_available:
         await message.answer("Оплата пока недоступна. Попробуй позже.")
         return
+    buttons = [[InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="paymethod:stars")]]
+    if gram_available:
+        buttons.append([InlineKeyboardButton(text="💎 TON", callback_data="paymethod:gram")])
     await message.answer(
         "Выбери способ оплаты. Подписка разовая, автопродления нет.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="⭐ Telegram Stars", callback_data="paymethod:stars")],
-            [InlineKeyboardButton(text="💎 GRAM (TON)", callback_data="paymethod:gram")],
-        ]),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
     )
 
 
@@ -313,11 +331,14 @@ async def choose_payment_method(callback: CallbackQuery):
     if method not in {"stars", "gram"}:
         await callback.answer("Неизвестный способ оплаты", show_alert=True)
         return
+    if method == "gram" and not CRYPTO_PAY_TOKEN:
+        await callback.answer("Криптооплата ещё не настроена администратором.", show_alert=True)
+        return
     prices = SUBSCRIPTIONS if method == "stars" else GRAM_SUBSCRIPTIONS
     if not any(prices.values()):
         await callback.answer("Этот способ оплаты пока недоступен.", show_alert=True)
         return
-    label = "Telegram Stars" if method == "stars" else "GRAM (TON)"
+    label = "Telegram Stars" if method == "stars" else CRYPTO_ASSET
     if callback.message:
         await callback.message.answer(f"Выбери срок подписки и оплату в {label}:", reply_markup=plan_keyboard(method))
     await callback.answer()
@@ -334,6 +355,7 @@ async def create_crypto_invoice(user_id, name, amount, order_id):
         async with session.post(f"{CRYPTO_PAY_API}/createInvoice", json=payload, headers=headers) as response:
             data = await response.json(content_type=None)
             if response.status != 200 or not data.get("ok"):
+                print(f"Crypto Pay createInvoice failed: HTTP {response.status}, error={data.get('error') if isinstance(data, dict) else 'invalid response'}")
                 return None
             return data.get("result")
 
@@ -374,8 +396,8 @@ async def buy_subscription(callback: CallbackQuery, bot: Bot):
             return
         with closing(sqlite3.connect(PAYMENT_DB)) as db, db:
             db.execute("UPDATE orders SET crypto_invoice_id = ? WHERE id = ?", (int(invoice["invoice_id"]), order_id))
-        await bot.send_message(user_id, f"Счёт на {price:g} GRAM (TON) создан. После оплаты бот автоматически откроет подписку.",
-                               reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Оплатить в GRAM", url=invoice["pay_url"] )]]))
+        await bot.send_message(user_id, f"Счёт на {price:g} {CRYPTO_ASSET} создан. После оплаты бот автоматически откроет подписку.",
+                               reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"Оплатить в {CRYPTO_ASSET}", url=invoice["pay_url"] )]]))
         return
     await bot.send_invoice(
         chat_id=user_id,
@@ -477,7 +499,7 @@ async def crypto_payment_watcher(bot: Bot):
                             (f"crypto:{invoice_id}", expiry, order_id),
                         ).rowcount == 1
                     if changed:
-                        await bot.send_message(user_id, f"Оплата в GRAM получена. Подписка активна до {format_expiry(expiry)}.")
+                        await bot.send_message(user_id, f"Оплата в {CRYPTO_ASSET} получена. Подписка активна до {format_expiry(expiry)}.")
         except (aiohttp.ClientError, asyncio.TimeoutError, sqlite3.Error, ValueError, TypeError):
             pass
         await asyncio.sleep(15)
@@ -549,6 +571,8 @@ def admin_menu_keyboard():
 
 @dp.message(CommandStart())
 async def start(message: Message, state: FSMContext):
+    if message.from_user:
+        remember_user(message.from_user)
     await state.clear()
     await message.answer("MRKT Sniper запущен! Посмотреть лоты маркетплейса: /lots")
     if message.chat.type == "private":
@@ -566,6 +590,42 @@ async def admin(message: Message):
         await message.answer("У тебя нет доступа.")
         return
     await message.answer("Выбери тариф, цену которого хочешь изменить:", reply_markup=admin_keyboard())
+
+
+@dp.message(Command("grant"), F.chat.type == "private")
+async def grant_subscription(message: Message, command: CommandObject):
+    if not message.from_user or message.from_user.id != ADMIN_ID or ADMIN_ID == 0:
+        await message.answer("У тебя нет доступа.")
+        return
+    parts = (command.args or "").split()
+    if len(parts) < 2:
+        await message.answer("Формат: /grant @username ТАРИФ\nПример: /grant @example 1 день")
+        return
+    target_ref = parts[0].lower().lstrip("@")
+    if target_ref.isdigit():
+        target_id = int(target_ref)
+    else:
+        with closing(sqlite3.connect(PAYMENT_DB)) as db:
+            row = db.execute("SELECT user_id FROM user_aliases WHERE username = ?", (target_ref,)).fetchone()
+        if not row:
+            await message.answer("Этот username ещё не открывал бота. Попроси пользователя нажать /start, затем повтори команду.")
+            return
+        target_id = int(row[0])
+    plan = parts[1]
+    # Tariff names with spaces are accepted by joining all arguments after the ID.
+    plan = " ".join(parts[1:])
+    if plan not in PLAN_SECONDS:
+        await message.answer("Тариф не найден. Доступны: " + ", ".join(PLAN_SECONDS))
+        return
+    now = int(time.time())
+    with closing(sqlite3.connect(PAYMENT_DB)) as db, db:
+        current = subscription_expiry(db, target_id)
+        expiry = max(now, current) + PLAN_SECONDS[plan]
+        db.execute(
+            "INSERT INTO orders (id,user_id,amount,duration,expires_at,charge_id,active_until,payment_method) VALUES (?,?,?,?,?,?,?,?)",
+            (f"admin-{uuid4().hex}", target_id, 0, PLAN_SECONDS[plan], now, f"admin:{uuid4().hex}", expiry, "admin"),
+        )
+    await message.answer(f"Подписка выдана пользователю {target_id} до {format_expiry(expiry)}.")
 
 
 @dp.callback_query(F.data == "admin")
@@ -689,6 +749,7 @@ async def main(start_health=True):
             BotCommand(command="subscribe", description="Выбрать подписку"),
             BotCommand(command="subscription", description="Статус подписки"),
             BotCommand(command="admin", description="Управление тарифами"),
+            BotCommand(command="grant", description="Выдать подписку пользователю"),
             BotCommand(command="paysupport", description="Помощь с оплатой"),
         ], scope=BotCommandScopeChat(chat_id=ADMIN_ID))
     polling = asyncio.create_task(dp.start_polling(bot))
