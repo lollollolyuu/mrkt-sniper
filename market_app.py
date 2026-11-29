@@ -78,6 +78,7 @@ def guest_snapshot(events):
         gift_id = gift.get("id")
         if gift_id is not None and re.fullmatch(r"[A-Za-z0-9_-]+", str(gift_id)):
             row["marketLink"] = f"https://t.me/mrkt/app?startapp={gift_id}"
+            row["link"] = row["marketLink"]
         link_candidates = [
             event.get(key) for key in
             ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink", "gift_link", "giftLink")

@@ -26,6 +26,7 @@ def row(gift, amount, date=None):
     gift_id = gift.get("id")
     if gift_id is not None and re.fullmatch(r"[A-Za-z0-9_-]+", str(gift_id)):
         result["marketLink"] = f"https://t.me/mrkt/app?startapp={gift_id}"
+        result["link"] = result["marketLink"]
     if isinstance(number, (int, str)):
         result["number"] = number
     # MRKT has used several names for these fields over time.  Keep the
