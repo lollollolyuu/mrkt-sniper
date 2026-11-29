@@ -14,16 +14,20 @@
 
   <style>
 
-    :root { color-scheme: dark; --bg:#0b1220; --panel:#141f33; --card:#1b2b43; --accent:#62e6ad; --text:#f4f7fb; --muted:#91a4bf; }
+    :root { color-scheme: dark; --bg:#0d0914; --panel:#21182c; --card:#2a1d38; --accent:#b980f3; --text:#f7f2ff; --muted:#b6a9c0; }
     * { box-sizing: border-box; }
-    body { margin:0; padding:18px; background:radial-gradient(circle at 100% 0,#203d58 0,#0b1220 42%); color:var(--text); font-family:Inter,Arial,sans-serif; line-height:1.45; }
+    body { margin:0; padding:18px; background:radial-gradient(circle at 100% 0,#49226c 0,#0d0914 42%); color:var(--text); font-family:Inter,Arial,sans-serif; line-height:1.45; }
+    .app-header { display:flex; justify-content:space-between; font-weight:700; font-size:17px; margin-bottom:14px; }
+    .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:18px; }
+    .tabs button { margin:0; padding:9px 4px; font-size:12px; background:#21182c; color:#cbb7da; }
+    .tabs button.active { background:#6b3a94; color:#fff; }
     main { max-width:760px; margin:auto; }
     h1 { margin:0; color:var(--accent); letter-spacing:-.03em; }
     h3,h4 { margin:0 0 12px; }
 
     .panel {
 
-      background: rgba(20,31,51,.9);
+      background: rgba(33,24,44,.94);
 
       padding: 18px;
 
@@ -51,7 +55,7 @@
 
       border-radius: 8px;
 
-      background: #0f1a2c;
+      background: #110e17;
 
       color: white;
 
@@ -71,7 +75,7 @@
 
       border-radius: 9px;
 
-      background: linear-gradient(135deg,#62e6ad,#41c9d8);
+      background: linear-gradient(135deg,#b980f3,#7a45ad);
 
       color: #10131c;
 
@@ -82,7 +86,7 @@
     }
 
     .muted { color:var(--muted); }
-    select { width:100%; padding:11px; margin:6px 0 8px; border:1px solid #29415e; border-radius:10px; background:#0f1a2c; color:var(--text); }
+    select { width:100%; padding:11px; margin:6px 0 8px; border:1px solid #4b3860; border-radius:10px; background:#110e17; color:var(--text); }
     #market-results h4 { color:var(--accent); margin-top:20px; }
     .metric { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; margin:10px 0; }
     .metric p,.trade-card { margin:0; padding:11px 12px; border-radius:11px; background:var(--card); border:1px solid rgba(255,255,255,.05); }
@@ -91,7 +95,7 @@
     #market-status { padding:9px 11px; border-radius:9px; background:#10253a; }
 
     .gift-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(72px, 100%), 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
-    .gift-list li { display: grid; justify-items: center; gap: 5px; padding: 10px 2px; border-radius: 10px; background: #272f41; font-size: 13px; }
+    .gift-list li { display: grid; justify-items: center; gap: 5px; padding: 10px 2px; border-radius: 10px; background: #2a2038; font-size: 13px; }
     .gift-list img { object-fit: contain; }
   </style>
 
@@ -100,9 +104,11 @@
 <body>
 
   <main>
-  <h1>MRKT Gifts</h1>
+  <div class="app-header"><span>✦ MRKT Sniper</span><span>● Журнал</span></div>
+  <nav class="tabs" aria-label="Разделы"><button class="active" type="button">Лента</button><button type="button">Избранное</button><button type="button">Мои сделки</button><button type="button">Проверить</button></nav>
+  <h1>Сигналы MRKT</h1>
 
-  <p class="muted">Каталог подарков, цены и история сделок</p>
+  <p class="muted">Подарки по цене, скидке и истории продаж</p>
 
   <div class="panel" id="market-panel" style="display:none">
 
