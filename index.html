@@ -262,7 +262,7 @@
           add(card, "span", (row.status ? row.status + " · " : "") + row.title + " · " + price(row.amount) + (row.date ? " · " + date(row.date) : ""));
           if (row.link && /^https:\/\/t\.me\/(mrkt\/app\?startapp=[\w-]+|nft\/[\w-]+)$/.test(row.link)) {
             card.append(" · ");
-            add(card, "a", "Открыть подарок").href = row.link;
+            add(card, "a", "Открыть в MRKT").href = row.link;
           }
         }
       }
