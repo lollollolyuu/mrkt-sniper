@@ -18,6 +18,7 @@ from refresh_market import fetch_market
 from see_guest import run_guest_feed
 
 ROOT = Path(__file__).parent
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 market_slots = asyncio.Semaphore(3)
 market_cache = {"token": "", "snapshot": None, "expires": 0.0}
 ACCOUNT_DB = ROOT / "mrkt_accounts.sqlite3"
@@ -273,7 +274,7 @@ async def paid_access(request, handler):
             ).fetchone()
     except sqlite3.Error:
         return web.Response(status=503, headers=headers)
-    if not paid:
+    if user_id != ADMIN_ID and not paid:
         return web.Response(status=403, headers=headers)
     request["subscriber"] = user_id
     response = await handler(request)
