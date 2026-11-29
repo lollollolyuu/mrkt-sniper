@@ -71,6 +71,9 @@ def guest_snapshot(events):
         at = event.get("at") or event.get("date")
         if isinstance(at, str):
             row["date"] = at
+        gift_id = gift.get("id")
+        if gift_id is not None and re.fullmatch(r"[A-Za-z0-9_-]+", str(gift_id)):
+            row["marketLink"] = f"https://t.me/mrkt/app?startapp={gift_id}"
         # Prefer the canonical URL supplied by MRKT/see.tg.  A raw numeric
         # gift id is not a valid MRKT deep-link by itself: using it as
         # `startapp` opens MRKT but loses the selected gift.  Telegram NFT
@@ -78,7 +81,7 @@ def guest_snapshot(events):
         link_candidates = [
             event.get(key) for key in
             ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink", "gift_link", "giftLink",
-             "mrktLink", "mrkt_link", "startapp", "startApp", "start_app")
+             )
         ] + [
             gift.get(key) for key in
             ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink", "gift_link", "giftLink")
@@ -90,8 +93,6 @@ def guest_snapshot(events):
                 r"https://t\.me/nft/[A-Za-z0-9_]+-[1-9][0-9]*", gift_link) else None
         if gift_link:
             row["link"] = gift_link
-            if re.fullmatch(r"https://t\.me/mrkt/app\?startapp=[A-Za-z0-9_-]+", gift_link):
-                row["marketLink"] = gift_link
         else:
             nft_slug = next((gift.get(key) for key in
                              ("slug", "username", "nft", "nft_slug", "nftSlug")
