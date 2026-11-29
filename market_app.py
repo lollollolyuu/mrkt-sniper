@@ -1,11 +1,13 @@
 import asyncio
 import contextlib
+import hashlib
+import hmac
 import os
 import sqlite3
 import time
 import json
 import re
-from urllib.parse import parse_qs
+from urllib.parse import parse_qsl
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -150,18 +152,7 @@ async def market(request):
         token = None
     if not isinstance(body, dict):
         return web.Response(status=400, headers=headers)
-    user_id = body.get("telegram_user_id")
-    init_data = body.get("telegram_init_data")
-    if isinstance(init_data, str) and init_data:
-        try:
-            parsed = parse_qs(init_data)
-            user = json.loads(parsed["user"][0])
-            if isinstance(user.get("id"), int):
-                user_id = user["id"]
-        except (KeyError, ValueError, TypeError, json.JSONDecodeError):
-            return web.json_response({"error": "Некорректные данные Telegram Mini App."}, status=400, headers=headers)
-    if not isinstance(user_id, int) or user_id <= 0:
-        return web.Response(status=400, headers=headers)
+    user_id = request["subscriber"]
     if not isinstance(token, str):
         token = ""
     # Read-only shared catalog mode: keep the MRKT token only on the server.
@@ -235,8 +226,68 @@ async def see_events(request):
     }, headers={"Cache-Control": "no-store"})
 
 
-app = web.Application(client_max_size=16 * 1024)
-app.router.add_get("/", index)
+def verified_user(data):
+    token = os.getenv("BOT_TOKEN", "").strip()
+    if not token or not isinstance(data, str) or len(data) > 16384:
+        return None
+    try:
+        pairs = parse_qsl(data, strict_parsing=True, keep_blank_values=True)
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            return None
+        signature = fields.pop("hash")
+        check = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+        key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+        expected = hmac.new(key, check.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return None
+        if not -30 <= time.time() - int(fields["auth_date"]) < 86400:
+            return None
+        user_id = json.loads(fields["user"])["id"]
+        return user_id if type(user_id) is int and user_id > 0 else None
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+@web.middleware
+async def paid_access(request, handler):
+    if request.path == "/":
+        return await handler(request)
+    data = request.headers.get("X-Telegram-Init-Data", "")
+    if not data and request.path == "/api/market" and request.content_type == "application/json":
+        try:
+            body = await request.json()
+            data = body.get("telegram_init_data") if isinstance(body, dict) else None
+        except ValueError:
+            data = None
+    user_id = verified_user(data)
+    headers = {"Cache-Control": "no-store"}
+    if user_id is None:
+        return web.Response(status=401, headers=headers)
+    try:
+        uri = (ROOT / "subscriptions.sqlite3").resolve().as_uri() + "?mode=ro"
+        with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=0.2)) as db:
+            paid = db.execute(
+                "SELECT 1 FROM orders WHERE user_id=? AND charge_id IS NOT NULL AND active_until>? LIMIT 1",
+                (user_id, int(time.time())),
+            ).fetchone()
+    except sqlite3.Error:
+        return web.Response(status=503, headers=headers)
+    if not paid:
+        return web.Response(status=403, headers=headers)
+    request["subscriber"] = user_id
+    response = await handler(request)
+    response.headers.update(headers)
+    return response
+
+
+async def entry(request):
+    return web.FileResponse(ROOT / "subscription-entry.html", headers={"Cache-Control": "no-store"})
+
+
+app = web.Application(client_max_size=16 * 1024, middlewares=[paid_access])
+app.router.add_get("/", entry)
+app.router.add_post("/api/app", index)
 app.router.add_get("/market-data.json", snapshot)
 app.router.add_get("/api/see-events", see_events)
 app.router.add_post("/api/market", market)

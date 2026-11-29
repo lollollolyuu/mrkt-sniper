@@ -1,0 +1,27 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MRKT Sniper</title><style>body{background:#131c2a;color:#fff;font:17px system-ui;margin:2rem}button,a{font:inherit;color:#72c9ff;margin-right:1em}</style>
+<h1>MRKT Sniper</h1><p id="status" role="status">Проверяем подписку…</p>
+<a id="pay" hidden href="https://t.me/mrkt_sniper_2026_bot?start=subscribe">Оформить подписку</a>
+<button id="retry" onclick="location.reload()" hidden>Проверить снова</button>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+(async () => {
+  const status = document.getElementById('status');
+  const data = window.Telegram?.WebApp?.initData;
+  try {
+    if (!data) throw Error('Откройте приложение из Telegram.');
+    const response = await fetch('/api/app', {method:'POST',headers:{'X-Telegram-Init-Data':data},cache:'no-store'});
+    if (response.status === 403) {
+      document.getElementById('pay').hidden = false;
+      throw Error('Для доступа нужна действующая оплаченная подписка.');
+    }
+    if (response.status === 401) throw Error('Откройте приложение заново из Telegram.');
+    if (!response.ok) throw Error('Проверка подписки временно недоступна.');
+    const html = await response.text();
+    document.open(); document.write(html); document.close();
+  } catch (error) {
+    status.textContent = error.message;
+    document.getElementById('retry').hidden = false;
+  }
+})();
+</script></html>
