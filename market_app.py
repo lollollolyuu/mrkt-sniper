@@ -81,7 +81,8 @@ def guest_snapshot(events):
             row["link"] = row["marketLink"]
         link_candidates = [
             event.get(key) for key in
-            ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink", "gift_link", "giftLink")
+            ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink", "gift_link", "giftLink",
+             "mrktLink", "mrkt_link", "startapp", "startApp", "start_app")
         ] + [
             gift.get(key) for key in
             ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink", "gift_link", "giftLink")
@@ -93,6 +94,8 @@ def guest_snapshot(events):
                 r"https://t\.me/nft/[A-Za-z0-9_]+-[1-9][0-9]*", gift_link) else None
         if gift_link:
             row["link"] = gift_link
+            if re.fullmatch(r"https://t\.me/mrkt/app\?startapp=[A-Za-z0-9_-]+", gift_link):
+                row["marketLink"] = gift_link
         else:
             nft_slug = next((gift.get(key) for key in
                              ("slug", "username", "nft", "nft_slug", "nftSlug")

@@ -49,7 +49,8 @@ def row(gift, amount, date=None):
                       ("link", "url", "market_url", "marketUrl", "deep_link", "deepLink",
                        "gift_link", "giftLink", "marketLink", "market_link", "listingUrl",
                        "listing_url", "listingLink", "listing_link", "telegramUrl",
-                       "telegram_url", "nftLink", "nft_link")
+                      "telegram_url", "nftLink", "nft_link", "mrktLink", "mrkt_link",
+                      "startapp", "startApp", "start_app")
                       if isinstance(gift.get(key), str) and gift.get(key).startswith(("https://", "http://"))
                       and (not gift.get(key).startswith("https://t.me/nft/")
                            or re.fullmatch(r"https://t\.me/nft/[A-Za-z0-9_]+-[1-9][0-9]*", gift.get(key)))), None)
@@ -61,6 +62,8 @@ def row(gift, amount, date=None):
             r"https://t\.me/nft/[A-Za-z0-9_]+-[1-9][0-9]*", gift_link) else None
     if gift_link:
         result["link"] = gift_link
+        if re.fullmatch(r"https://t\.me/mrkt/app\?startapp=[A-Za-z0-9_-]+", gift_link):
+            result["marketLink"] = gift_link
     else:
         slug = nft_slug.strip().lstrip("/") if nft_slug else ""
         number_value = gift.get("number", gift.get("num"))
