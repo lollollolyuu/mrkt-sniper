@@ -105,13 +105,20 @@ async def fetch_market(token):
             gifts, feed = await asyncio.gather(
                 fetch("gifts/saling", dict(filters, cursor="", ordering="Price", lowToHigh=True), "gifts"),
                 fetch("feed", dict(filters, cursor=None, ordering="Latest", lowToHigh=False, type=["sale"]), "items"),
+                return_exceptions=True,
             )
+            if isinstance(gifts, Exception):
+                raise gifts
+            history_unavailable = isinstance(feed, Exception)
+            if history_unavailable:
+                feed = []
             listings = [item for gift in gifts if (item := row(gift, gift.get("salePrice")))]
             sales = [item for sale in feed if isinstance(sale.get("gift"), dict) and sale.get("date")
                      and (item := row(sale["gift"], sale.get("amount"), sale["date"]))]
-            if (gifts and not listings) or (feed and not sales):
+            if gifts and not listings:
                 raise ValueError("Unexpected MRKT data format. No snapshot was written.")
-            return {"name": name, "listings": listings, "sales": sales}
+            return {"name": name, "listings": listings, "sales": sales,
+                    "historyUnavailable": history_unavailable}
 
         # The six collections are independent; fetching them together cuts
         # first-load latency from roughly 12 round trips to the slowest pair.
