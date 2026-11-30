@@ -10,7 +10,7 @@ import re
 import aiohttp
 from dotenv import dotenv_values
 
-BASE = "https://api.tgmrkt.io/api/v1"
+BASE = "https://api.mrkt.land/api/v1"
 COLLECTIONS = ("Plush Pepe", "Astral Shard", "Precious Peach", "Toy Bear", "Magic Potion", "Diamond Ring")
 
 
@@ -39,6 +39,17 @@ def row(gift, amount, date=None):
         value = next((gift.get(key) for key in keys if isinstance(gift.get(key), str)), None)
         if value:
             result[output] = value
+    # MRKT/Telegram may return trait rarity as percent or per-mille.
+    for output, keys in {
+        "modelRarity": ("modelRarityPercent", "model_rarity_percent", "modelRarity", "model_rarity_per_mille"),
+        "backdropRarity": ("backdropRarityPercent", "backdrop_rarity_percent", "backdropRarity", "backdrop_rarity_per_mille"),
+        "patternRarity": ("patternRarityPercent", "pattern_rarity_percent", "symbolRarityPercent", "symbol_rarity_percent", "symbolRarity", "symbol_rarity_per_mille"),
+    }.items():
+        value = next((gift.get(key) for key in keys if isinstance(gift.get(key), (int, float)) and not isinstance(gift.get(key), bool)), None)
+        if value is not None:
+            if not any("percent" in key.lower() for key in keys[:2]) and value > 100:
+                value = value / 10
+            result[output] = round(float(value), 3)
     image = next((gift.get(key) for key in
                   ("image", "imageUrl", "image_url", "imageURL", "thumbnail", "preview", "previewUrl")
                   if isinstance(gift.get(key), str)), None)
@@ -80,7 +91,7 @@ def row(gift, amount, date=None):
 
 async def fetch_market(token):
     collections = []
-    headers = {"Authorization": token, "Referer": "https://cdn.tgmrkt.io/"}
+    headers = {"Authorization": token, "Referer": "https://www.mrkt.land/"}
     async with aiohttp.ClientSession(headers=headers, timeout=aiohttp.ClientTimeout(total=12),
                                      connector=aiohttp.TCPConnector(limit=12)) as session:
         async def fetch(endpoint, body, key):
