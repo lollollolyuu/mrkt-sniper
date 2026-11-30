@@ -137,7 +137,7 @@ def format_expiry(timestamp):
     return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
 
 
-MRKT_LISTINGS_URL = "https://api.tgmrkt.io/api/v1/gifts/saling"
+MRKT_LISTINGS_URL = "https://api.mrkt.land/api/v1/gifts/saling"
 market_lock = asyncio.Lock()
 market_reply = ""
 market_refresh_at = 0.0
@@ -179,7 +179,7 @@ async def market_listings():
         token = (os.getenv("MRKT_TOKEN") or os.getenv("MRKT_ACCESS_TOKEN") or "").strip()
         if not token:
             return "Доступ к MRKT ещё не настроен: администратору нужно добавить MRKT_TOKEN в .env."
-        headers = {"Authorization": token, "Referer": "https://cdn.tgmrkt.io/"}
+        headers = {"Authorization": token, "Referer": "https://www.mrkt.land/"}
         filters = {"count": 5, "cursor": "", "ordering": "Price", "lowToHigh": True,
                    "collectionNames": [], "modelNames": [], "backdropNames": [], "symbolNames": []}
         ttl = 30
