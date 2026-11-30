@@ -189,7 +189,7 @@ async def market(request):
         try:
             async with asyncio.timeout(15):
                 snapshot = await fetch_market(token)
-                market_cache.update(token=token, snapshot=snapshot, expires=time.monotonic() + 10)
+                market_cache.update(token=token, snapshot=snapshot, expires=time.monotonic() + 30)
                 return web.json_response(snapshot, headers=headers)
         except ValueError as error:
             if str(error).endswith(("HTTP 401.", "HTTP 403.")):
@@ -302,9 +302,8 @@ async def start_bot(app):
     except Exception as error:
         print(f"Не удалось загрузить Telegram-бота: {error}")
         return
-    # The Mini App already owns Render's HTTP port.  The bot's standalone
-    # health server must be disabled when polling is embedded in this process.
-    task = asyncio.create_task(bot_main(start_health=False), name="telegram-bot")
+    # bot.main runs polling; this application owns the HTTP port.
+    task = asyncio.create_task(bot_main(), name="telegram-bot")
 
     def report_bot_failure(done_task):
         # Never let a failed polling task look like a healthy web-only deploy.
